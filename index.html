@@ -1,0 +1,223 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <title>AI 英文學習系統 - 模式強化版</title>
+    <style>
+        :root { --sidebar-width: 280px; --primary: #2c3e50; --accent: #3498db; --success: #2ecc71; --danger: #e74c3c; --mic: #e67e22; }
+        body { margin: 0; font-family: 'Segoe UI', 'PingFang TC', sans-serif; display: flex; height: 100vh; background: #f4f7f9; overflow: hidden; }
+        
+        /* 側邊欄 */
+        .sidebar { width: var(--sidebar-width); background: var(--primary); color: white; display: flex; flex-direction: column; box-shadow: 2px 0 10px rgba(0,0,0,0.1); }
+        .sidebar-header { padding: 25px; font-size: 1.3rem; font-weight: bold; background: #1a252f; text-align: center; }
+        .lesson-list { flex-grow: 1; overflow-y: auto; padding: 10px; }
+        .lesson-item-wrapper { position: relative; margin-bottom: 8px; }
+        .lesson-item { padding: 15px; border-radius: 10px; cursor: pointer; transition: 0.3s; border-left: 5px solid transparent; background: rgba(255,255,255,0.05); padding-right: 45px; }
+        .lesson-item:hover { background: rgba(255,255,255,0.1); }
+        .lesson-item.active { background: #3d5a75; border-left-color: var(--accent); }
+        .delete-btn { position: absolute; right: 10px; top: 50%; transform: translateY(-50%); background: rgba(231, 76, 60, 0.2); color: #ff7675; border: none; width: 30px; height: 30px; border-radius: 5px; cursor: pointer; display: flex; align-items: center; justify-content: center; }
+
+        /* 主內容 */
+        .main-content { flex-grow: 1; padding: 30px; display: flex; flex-direction: column; align-items: center; overflow-y: auto; }
+        
+        /* 模式選擇大按鈕 */
+        .mode-selector { display: flex; gap: 20px; margin-bottom: 30px; width: 100%; max-width: 700px; }
+        .mode-card { flex: 1; background: white; padding: 20px; border-radius: 15px; border: 2px solid transparent; cursor: pointer; text-align: center; transition: 0.3s; box-shadow: 0 4px 6px rgba(0,0,0,0.05); }
+        .mode-card:hover { transform: translateY(-5px); border-color: var(--accent); }
+        .mode-card.active { border-color: var(--accent); background: #ebf5fb; }
+        .mode-card i { font-size: 1.5rem; display: block; margin-bottom: 5px; }
+
+        .container { width: 100%; max-width: 700px; background: white; padding: 35px; border-radius: 25px; box-shadow: 0 15px 35px rgba(0,0,0,0.05); text-align: center; }
+        .header-info { display: flex; justify-content: space-between; margin-bottom: 15px; font-weight: bold; color: #7f8c8d; }
+        #displayArea { font-size: 2.2rem; font-weight: 800; color: #2c3e50; margin-bottom: 15px; min-height: 60px; }
+        #sentenceArea { font-size: 1.1rem; color: #555; background: #f9f9f9; padding: 20px; border-radius: 15px; margin-bottom: 20px; text-align: left; border: 1px solid #eee; }
+        input[type="text"] { width: 100%; padding: 18px; font-size: 1.8rem; border: 2px solid #ddd; border-radius: 15px; text-align: center; outline: none; box-sizing: border-box; }
+        
+        .modal { display: none; position: fixed; top:0; left:0; width:100%; height:100%; background:rgba(0,0,0,0.7); z-index:1000; justify-content:center; align-items:center; }
+        .modal-content { background:white; padding:30px; border-radius:20px; width:80%; max-width:600px; }
+        textarea { width:100%; height:250px; margin-top:15px; box-sizing:border-box; padding:10px; border-radius:10px; border:1px solid #ddd; }
+    </style>
+</head>
+<body>
+
+    <div id="importModal" class="modal">
+        <div class="modal-content">
+            <h3>✍️ 貼上單字內容 (U1.txt)</h3>
+            <textarea id="importArea" placeholder="請將 U1.txt 內容貼在這裡..."></textarea>
+            <div style="display:flex; gap:10px; margin-top:15px;">
+                <button onclick="processImport()" style="flex:1; padding:15px; background:var(--success); color:white; border:none; border-radius:10px; cursor:pointer; font-weight:bold;">匯入並儲存</button>
+                <button onclick="document.getElementById('importModal').style.display='none'" style="flex:1; padding:15px; background:#95a5a6; color:white; border:none; border-radius:10px; cursor:pointer;">取消</button>
+            </div>
+        </div>
+    </div>
+
+    <div class="sidebar">
+        <div class="sidebar-header">學習菜單</div>
+        <div class="lesson-list" id="lessonList"></div>
+        <div style="padding:20px;">
+            <button onclick="document.getElementById('importModal').style.display='flex'" style="width:100%; padding:12px; background:var(--accent); color:white; border:none; border-radius:10px; cursor:pointer; font-weight:bold;">＋ 匯入新單字</button>
+        </div>
+    </div>
+
+    <div class="main-content">
+        <div class="mode-selector">
+            <div class="mode-card active" id="m-spell" onclick="changeMode('spell')">
+                <span>📝</span><br><b>單字拼寫</b><br><small>看中文拼英文</small>
+            </div>
+            <div class="mode-card" id="m-listen" onclick="changeMode('listen')">
+                <span>🎧</span><br><b>聽力聽寫</b><br><small>聽發音拼單字</small>
+            </div>
+            <div class="mode-card" id="m-fill" onclick="changeMode('fill')">
+                <span>📖</span><br><b>句子填空</b><br><small>練習例句運用</small>
+            </div>
+        </div>
+
+        <div class="container">
+            <div class="header-info">
+                <span id="lessonTitle">請先從左側選擇課程</span>
+                <span id="progressText">0/0</span>
+            </div>
+            <div id="quizArea">
+                <div id="displayArea">等待開始</div>
+                <div id="sentenceArea" class="hidden"></div>
+                <input type="text" id="userInput" placeholder="請輸入答案" autocomplete="off">
+                <div id="feedback" style="margin-top:15px; min-height:30px; font-weight:bold;"></div>
+                <div style="display:flex; gap:10px; margin-top:20px;">
+                    <button onclick="playAudio()" style="flex:1; padding:12px; border-radius:10px; border:none; background:#9b59b6; color:white; cursor:pointer;">🔈 聽音</button>
+                    <button onclick="checkAnswer()" style="flex:2; padding:12px; border-radius:10px; border:none; background:var(--primary); color:white; cursor:pointer; font-weight:bold;">送出答案 (Enter)</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+<script>
+    const STORAGE_KEY = 'VOCAB_PRO_SYSTEM';
+    let vocabData = JSON.parse(localStorage.getItem(STORAGE_KEY)) || {};
+    let currentMode = 'spell', currentLesson = "", quizQueue = [], currentItem = null;
+
+    function init() {
+        renderSidebar();
+        document.getElementById('userInput').addEventListener('keypress', e => e.key === 'Enter' && checkAnswer());
+    }
+
+    function renderSidebar() {
+        const list = document.getElementById('lessonList');
+        list.innerHTML = "";
+        Object.keys(vocabData).forEach(name => {
+            const div = document.createElement('div');
+            div.className = 'lesson-item-wrapper';
+            div.innerHTML = `<div class="lesson-item ${name === currentLesson ? 'active' : ''}" onclick="startLesson('${name}')">
+                <b>${name}</b><br><small>${vocabData[name].length} 個內容</small>
+            </div><button class="delete-btn" onclick="deleteLesson('${name}')">✕</button>`;
+            list.appendChild(div);
+        });
+    }
+
+    function processImport() {
+        const content = document.getElementById('importArea').value;
+        const name = prompt("請輸入課程名稱 (如: U1)", "新課程");
+        if(!content || !name) return;
+
+        const words = [];
+        const lines = content.split('\n');
+        let tempItem = null;
+
+        lines.forEach(line => {
+            const text = line.trim();
+            if(text.includes('•') && text.includes('(')) {
+                const match = text.match(/•\s*([a-zA-Z\s/-]+)\s*\((.*)\)/);
+                if(match) {
+                    tempItem = { en: match[1].trim(), zh: match[2].trim(), sentence: "" };
+                    words.push(tempItem);
+                }
+            } else if(tempItem && text.length > 5 && !text.includes('[source')) {
+                tempItem.sentence = text;
+            }
+        });
+
+        vocabData[name] = words;
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(vocabData));
+        renderSidebar();
+        document.getElementById('importModal').style.display = 'none';
+        alert(`匯入成功！共 ${words.length} 題`);
+    }
+
+    function deleteLesson(name) {
+        if(confirm(`刪除 ${name}?`)) {
+            delete vocabData[name];
+            localStorage.setItem(STORAGE_KEY, JSON.stringify(vocabData));
+            renderSidebar();
+        }
+    }
+
+    function startLesson(name) {
+        currentLesson = name;
+        quizQueue = [...vocabData[name]].sort(() => Math.random() - 0.5);
+        document.getElementById('lessonTitle').innerText = name;
+        renderSidebar();
+        nextQuestion();
+    }
+
+    function nextQuestion() {
+        if(quizQueue.length === 0) return alert("課程結束！");
+        currentItem = quizQueue.shift();
+        document.getElementById('progressText').innerText = `剩下 ${quizQueue.length + 1} 題`;
+        document.getElementById('userInput').value = "";
+        document.getElementById('feedback').innerText = "";
+        
+        const display = document.getElementById('displayArea');
+        const sentence = document.getElementById('sentenceArea');
+        
+        if(currentMode === 'spell') {
+            display.innerText = currentItem.zh;
+            sentence.classList.add('hidden');
+        } else if(currentMode === 'listen') {
+            display.innerText = "🎧 請聽寫單字";
+            sentence.classList.add('hidden');
+            setTimeout(playAudio, 300);
+        } else if(currentMode === 'fill') {
+            display.innerText = currentItem.zh;
+            sentence.classList.remove('hidden');
+            sentence.innerText = (currentItem.sentence || "這題沒有例句").replace(new RegExp(currentItem.en, 'gi'), "_______");
+        }
+        document.getElementById('userInput').focus();
+    }
+
+    function checkAnswer() {
+        const user = document.getElementById('userInput').value.trim().toLowerCase();
+        const correct = currentItem.en.toLowerCase();
+        const fb = document.getElementById('feedback');
+        if(user === correct) {
+            fb.innerHTML = "<span style='color:var(--success)'>✅ 正確！</span>";
+            playAudio();
+            setTimeout(nextQuestion, 800);
+        } else {
+            fb.innerHTML = `<span style="color:var(--danger)">❌ 錯誤！答案是: ${currentItem.en}</span>`;
+        }
+    }
+
+    function playAudio() {
+        const msg = new SpeechSynthesisUtterance(currentItem.en);
+        msg.lang = 'en-US';
+        window.speechSynthesis.speak(msg);
+    }
+
+    function changeMode(m) {
+        currentMode = m;
+        document.querySelectorAll('.mode-card').forEach(c => c.classList.remove('active'));
+        document.getElementById('m-' + m).classList.add('active');
+        if(currentLesson) startLesson(currentLesson);
+    }
+
+    function deleteLesson(name) {
+        if(confirm(`確定刪除 ${name}？`)) {
+            delete vocabData[name];
+            localStorage.setItem(STORAGE_KEY, JSON.stringify(vocabData));
+            renderSidebar();
+        }
+    }
+
+    init();
+</script>
+</body>
+</html>
